@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RTL 硬體圖使用調查</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column, one step on screen at a time; blind-test pairs go two-up on wide screens. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#1b1f24; --mute:#5c6470; --line:#dde1e6; --soft:#eef1f4;
+  --accent:#0e6b62; --accent-ink:#ffffff; --accent-soft:#e3f1ef; --warn:#9a5b00;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14171b; --surface:#1c2026; --ink:#e7eaee; --mute:#9aa3ae; --line:#2e343c; --soft:#232830;
+  --accent:#4fb8ab; --accent-ink:#0b1513; --accent-soft:#1d332f; --warn:#e0a54a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14171b; --surface:#1c2026; --ink:#e7eaee; --mute:#9aa3ae; --line:#2e343c; --soft:#232830;
+  --accent:#4fb8ab; --accent-ink:#0b1513; --accent-soft:#1d332f; --warn:#e0a54a; color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 var(--sans);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 10px;border-bottom:1px solid var(--line)}
+.top .in{max-width:1080px;margin:0 auto;display:flex;align-items:center;gap:16px}
+.brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+.brand small{display:block;font-weight:400;color:var(--mute);font-size:12.5px;letter-spacing:0}
+.bar{flex:1;height:6px;background:var(--soft);border-radius:99px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.step-name{color:var(--mute);font-size:13.5px;white-space:nowrap}
+main{max-width:1080px;margin:0 auto;padding-block:28px 64px}
+.col{max-width:720px}
+section[hidden]{display:none!important}
+h1{font-size:28px;line-height:1.35;margin:4px 0 14px;text-wrap:balance}
+h2{font-size:22px;line-height:1.4;margin:0 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px}
+.lead{font-size:17.5px;color:var(--ink)}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+code,.mono{font-family:var(--mono);font-size:.92em}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.stack{display:flex;flex-direction:column;gap:22px}
+.q{display:flex;flex-direction:column;gap:8px}
+.q>label,.q>.qt{font-weight:500}
+.q .hint{color:var(--mute);font-size:13.5px;font-weight:400}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt span{display:inline-block;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 14px;cursor:pointer;user-select:none}
+.opt input:checked+span{border-color:var(--accent);background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-width:420px}
+.scale .opt span{display:block;text-align:center;padding:7px 0}
+.scale-ends{display:flex;justify-content:space-between;max-width:420px;color:var(--mute);font-size:12.5px}
+input[type=text],input[type=email],textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+textarea{min-height:84px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.check input{margin-top:6px;width:17px;height:17px;accent-color:var(--accent);flex:none}
+.nav{display:flex;gap:12px;align-items:center;margin-top:26px;flex-wrap:wrap}
+button{font:inherit;border-radius:9px;padding:10px 20px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.err{color:var(--warn);font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.fact{background:var(--soft);border-radius:10px;padding:12px 14px}
+.fact b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.fact span{color:var(--mute);font-size:13.5px}
+/* blind test */
+.pair-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.counter{color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.fig .lab{padding:8px 14px;font-weight:700;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.fig .lab small{font-weight:400;color:var(--mute)}
+.fig .im{flex:1;background:#fff;padding:10px;display:flex;align-items:center;justify-content:center;min-height:260px;cursor:zoom-in}
+.fig img{max-width:100%;max-height:440px;object-fit:contain}
+.choice{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;max-width:640px}
+.choice .opt span{display:block;text-align:center;padding:10px 8px}
+.reveal-list{display:flex;flex-direction:column;gap:10px}
+.rv{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.rv img{width:120px;height:72px;object-fit:contain;background:#fff;border-radius:6px}
+.tag{display:inline-block;font-size:12.5px;border-radius:99px;padding:1px 9px;background:var(--soft);color:var(--mute);margin-right:6px}
+.tag.ours{background:var(--accent-soft);color:var(--accent)}
+.show{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.show figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+.show figure img{display:block;width:100%;height:260px;object-fit:contain;background:#fff;cursor:zoom-in}
+.show figcaption{padding:12px 16px;font-size:14.5px}
+.show figcaption b{display:block;font-size:15.5px;margin-bottom:2px}
+#lb{position:fixed;inset:0;background:rgba(10,12,15,.92);display:none;z-index:20;overflow:auto;padding:44px 24px 24px}
+#lb.on{display:block}
+#lb img{display:block;margin:auto;max-width:100%;max-height:calc(100vh - 72px);background:#fff;border-radius:6px;cursor:zoom-in}
+#lb.full img{max-width:none;max-height:none;cursor:zoom-out}
+#lb .bar2{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:8px 16px;color:#e7eaee;font-size:14px;background:rgba(10,12,15,.85)}
+#lb .bar2 button{background:transparent;color:#e7eaee;border-color:#555;padding:4px 12px}
+.rate{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.rate .pair{margin:10px 0 14px}
+.rate .fig .lab{font-weight:500}
+.preview{background:var(--accent-soft);border:1px dashed var(--accent);border-radius:10px;padding:10px 14px;font-size:14px}
+pre.json{white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12.5px;background:var(--soft);border-radius:8px;padding:12px;max-height:340px;overflow:auto}
+@media (max-width:760px){
+  body{font-size:16px}
+  h1{font-size:24px}
+  .pair,.show{grid-template-columns:1fr}
+  .fig .im{min-height:200px}
+  .step-name{display:none}
+  .rv{grid-template-columns:84px 1fr}.rv img{width:84px;height:56px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <div class="brand">RTL 硬體圖使用調查<small>RTL-To-Graph 使用者研究</small></div>
+  <div class="bar" aria-hidden="true"><i id="progress"></i></div>
+  <div class="step-name" id="stepname"></div>
+</div></div>
+
+<main>
+<div id="previewnote" class="preview" hidden>預覽模式：這裡填的答案不會送出，送出時會把要寄出的資料顯示在頁面上，方便你檢查。</div>
+
+<!-- 0. intro and consent -->
+<section id="s-intro" data-name="說明">
+  <div class="col">
+  <h1>讀懂一份陌生的 RTL，你會想要哪一種圖？</h1>
+  <p class="lead">我們在做一個從 Verilog 自動產生架構圖、狀態機圖、時序圖的工具。想請你花大約 15 分鐘，比較幾組圖、看看目前的成果，告訴我們你會不會用、會怎麼用。</p>
+  <div class="panel stack small" style="margin:18px 0">
+    <div><b>你會做的事</b><ol style="margin:4px 0 0;padding-left:1.4em">
+      <li>幾個關於你的背景問題。</li>
+      <li>盲測：同一個設計的兩張圖，選一張你覺得比較有用的，共 12 題。題目不會標出哪張是我們畫的。</li>
+      <li>揭曉之後，再看 6 張原作者親手畫的圖，評我們自動產生的圖夠不夠用。</li>
+      <li>看我們目前的成果，回答使用意願。</li>
+      <li>選填：留下 email。</li></ol></div>
+    <div><b>資料怎麼用</b><br>答案只用於這個研究，統計結果可能出現在我們的報告與論文中，不會出現可以認出你的資訊。email 是選填，只用來聯絡你；你可以隨時要求刪除。</div>
+    <div><b>聯絡人</b><br><span id="contact"></span></div>
+  </div>
+  <label class="check"><input type="checkbox" id="consent"> <span>我已閱讀以上說明，同意參加，並同意我的匿名答案用於研究。</span></label>
+  <div class="nav"><button class="primary" id="go-start" disabled>開始</button><span class="mute small">約 15 分鐘，可以中途關掉，回來會從同一頁繼續。</span></div>
+  </div>
+</section>
+
+<!-- 1. about you -->
+<section id="s-about" data-name="關於你" hidden>
+  <div class="col stack">
+  <h2>先認識你一下</h2>
+  <div class="q"><div class="qt">你目前的身分</div><div class="opts" data-name="role" data-type="radio" data-required>
+    <label class="opt"><input type="radio" name="role" value="professor"><span>教授或研究員</span></label>
+    <label class="opt"><input type="radio" name="role" value="phd"><span>博士生</span></label>
+    <label class="opt"><input type="radio" name="role" value="master"><span>碩士生</span></label>
+    <label class="opt"><input type="radio" name="role" value="undergrad"><span>大學部學生</span></label>
+    <label class="opt"><input type="radio" name="role" value="industry"><span>業界工程師</span></label>
+    <label class="opt"><input type="radio" name="role" value="other"><span>其他</span></label></div></div>
+  <div class="q"><div class="qt">主要領域 <span class="hint">可複選</span></div><div class="opts" data-name="field" data-type="checkbox" data-required>
+    <label class="opt"><input type="checkbox" name="field" value="ic_design"><span>數位 IC 設計</span></label>
+    <label class="opt"><input type="checkbox" name="field" value="eda"><span>EDA 與設計自動化</span></label>
+    <label class="opt"><input type="checkbox" name="field" value="arch"><span>計算機結構</span></label>
+    <label class="opt"><input type="checkbox" name="field" value="verification"><span>驗證</span></label>
+    <label class="opt"><input type="checkbox" name="field" value="fpga"><span>FPGA 與嵌入式</span></label>
+    <label class="opt"><input type="checkbox" name="field" value="other"><span>其他</span></label></div></div>
+  <div class="q"><div class="qt">寫 Verilog 或 SystemVerilog 的經驗</div><div class="opts" data-name="hdl_years" data-type="radio" data-required>
+    <label class="opt"><input type="radio" name="hdl_years" value="lt1"><span>不到 1 年</span></label>
+    <label class="opt"><input type="radio" name="hdl_years" value="1-3"><span>1 到 3 年</span></label>
+    <label class="opt"><input type="radio" name="hdl_years" value="3-5"><span>3 到 5 年</span></label>
+    <label class="opt"><input type="radio" name="hdl_years" value="5+"><span>5 年以上</span></label></div></div>
+  <div class="q"><div class="qt">多常需要讀懂別人寫的 RTL</div><div class="opts" data-name="read_freq" data-type="radio" data-required>
+    <label class="opt"><input type="radio" name="read_freq" value="weekly"><span>每週</span></label>
+    <label class="opt"><input type="radio" name="read_freq" value="monthly"><span>每個月</span></label>
+    <label class="opt"><input type="radio" name="read_freq" value="sometimes"><span>偶爾</span></label>
+    <label class="opt"><input type="radio" name="read_freq" value="rarely"><span>幾乎不用</span></label></div></div>
+  <div class="q"><div class="qt">現在你怎麼搞懂一份陌生的 RTL <span class="hint">可複選</span></div><div class="opts" data-name="current_way" data-type="checkbox" data-required>
+    <label class="opt"><input type="checkbox" name="current_way" value="read_code"><span>直接讀程式碼</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="draw_by_hand"><span>自己畫圖</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="waveform"><span>看波形，如 GTKWave、Verdi</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="schematic"><span>合成工具的電路圖，如 Vivado、Yosys</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="ide_plugin"><span>編輯器外掛，如 TerosHDL</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="llm"><span>問 ChatGPT、Claude 等 AI</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="ask_author"><span>問原作者或學長姐</span></label>
+    <label class="opt"><input type="checkbox" name="current_way" value="other"><span>其他</span></label></div></div>
+  <div class="nav"><button id="back-about">上一步</button><button class="primary" id="go-about">下一步：盲測</button><span class="err" id="err-about"></span></div>
+  </div>
+</section>
+
+<!-- 2. blind test -->
+<section id="s-blind" data-name="盲測" hidden>
+  <div class="pair-head"><h2 id="b-title"></h2><span class="counter" id="b-counter"></span></div>
+  <p class="mute small" id="b-about"></p>
+  <p id="b-question" style="font-weight:500"></p>
+  <div class="pair">
+    <div class="fig"><div class="lab">圖 A <small>點圖放大</small></div><div class="im"><img id="b-imgA" alt="圖 A"></div></div>
+    <div class="fig"><div class="lab">圖 B <small>點圖放大</small></div><div class="im"><img id="b-imgB" alt="圖 B"></div></div>
+  </div>
+  <p class="small mute" id="b-rtl" hidden>想對照原始碼：<a id="b-rtl-link" href="#" target="_blank" rel="noopener">開啟 RTL</a></p>
+  <div class="stack" style="gap:16px;max-width:720px">
+    <div class="q"><div class="qt">你選哪一張？</div><div class="choice">
+      <label class="opt"><input type="radio" name="b_choice" value="A"><span>圖 A 比較好</span></label>
+      <label class="opt"><input type="radio" name="b_choice" value="same"><span>差不多</span></label>
+      <label class="opt"><input type="radio" name="b_choice" value="B"><span>圖 B 比較好</span></label></div></div>
+    <div class="q"><div class="qt">有多少把握</div><div class="opts">
+      <label class="opt"><input type="radio" name="b_conf" value="3"><span>很有把握</span></label>
+      <label class="opt"><input type="radio" name="b_conf" value="2"><span>有點把握</span></label>
+      <label class="opt"><input type="radio" name="b_conf" value="1"><span>用猜的</span></label></div></div>
+    <div class="q"><label for="b_why">為什麼 <span class="hint">選填，一句話就好</span></label><input type="text" id="b_why" maxlength="300" placeholder="例如：A 的模組名稱看得懂、B 的線交叉太多"></div>
+  </div>
+  <div class="nav"><button class="primary" id="b-next" disabled>下一題</button><span class="err" id="err-blind"></span></div>
+</section>
+
+<!-- 2b. more blind tests? -->
+<section id="s-more" data-name="盲測" hidden>
+  <div class="col">
+  <h2>謝謝，12 題做完了</h2>
+  <p>如果你還有 2 分鐘，可以再多比 <span id="more-n"></span> 組時序圖，每多一組都讓結果更可靠。也可以直接看結果。</p>
+  <div class="nav"><button class="primary" id="more-yes">再做幾題</button><button id="more-no">直接看結果</button></div>
+  </div>
+</section>
+
+<!-- 3. reveal -->
+<section id="s-reveal" data-name="揭曉" hidden>
+  <div class="col">
+  <h2>揭曉：哪張是我們畫的</h2>
+  <p class="lead" id="rv-summary"></p>
+  <p class="mute small">另一張都是現在用開源工具就拿得到的圖：架構圖是 Yosys 加 netlistsvg 畫的頂層電路圖，也就是 TerosHDL 電路圖檢視器用的那套工具；時序圖是 GTKWave 打開同一份模擬波形，訊號和時間範圍跟我們的一樣；狀態機是把其他工具抽出來的轉移，用跟我們一樣的畫法、一樣的狀態名稱重畫，差別只在內容。</p>
+  <div class="reveal-list" id="rv-list"></div>
+  <div class="nav"><button class="primary" id="go-reveal">下一步：跟原作者的圖比</button></div>
+  </div>
+</section>
+
+<!-- 3b. rate against the authors' own figures (labelled) -->
+<section id="s-rate" data-name="跟作者的圖比" hidden>
+  <div class="col">
+  <h2>跟原作者親手畫的圖比</h2>
+  <p>有些開源專案的作者自己畫了圖。每一組都放了作者的圖和我們自動產生的圖。請想像<b>這個設計沒有作者的圖</b>，評自動產生的那張夠不夠你用。</p>
+  </div>
+  <div class="stack" id="rate-list" style="margin-top:14px"></div>
+  <div class="nav"><button id="back-rate">上一步</button><button class="primary" id="go-rate">下一步：看目前的成果</button><span class="err" id="err-rate"></span></div>
+</section>
+
+<!-- 4. showcase and intent -->
+<section id="s-show" data-name="成果與意願" hidden>
+  <h2>目前的成果</h2>
+  <p class="col">輸入 Verilog，或直接用一句話描述想看什麼，工具會畫出三種圖，狀態圖的內容可驗證。</p>
+  <div class="facts" style="margin:16px 0 22px">
+    <div class="fact"><b>23 張</b><span>開源設計的狀態圖，完整性全部證明</span></div>
+    <div class="fact"><b>469 條</b><span>轉移，每條都有模擬器重播的軌跡</span></div>
+    <div class="fact"><b>16 / 16</b><span>張狀態圖完全正確；最好的開源工具是 4 張</span></div>
+    <div class="fact"><b>8 到 20 秒</b><span>用一句話請 AI 助理畫出一張圖，六次實測</span></div>
+  </div>
+  <div class="show">
+    <figure><img src="img/showcase/agent_input.jpg" alt="AI 助理的操作畫面：使用者的一句話與助理的步驟"><figcaption><b>一句話就能要圖</b>AI 助理先讀懂設計：時脈、reset、哪個是狀態暫存器，再呼叫畫圖工具。左邊每一步都看得到。</figcaption></figure>
+    <figure><img src="img/showcase/agent_fsm.jpg" alt="已證明的 spimemio 狀態圖"><figcaption><b>狀態機：可驗證</b>spimemio 的 13 個狀態、47 條轉移。</figcaption></figure>
+    <figure><img id="show-block" alt="論文版架構圖"><figcaption><b>架構圖：論文版</b>自動挑交叉最少的版面，畫完從圖檔反查每條連線。</figcaption></figure>
+    <figure><img src="img/showcase/agent_timing.jpg" alt="AI 助理說明時序圖的範圍"><figcaption><b>時序圖：照實說畫到哪</b>波形來自模擬器。目前一張圖只涵蓋幾拍，助理會直接說出沒畫到的部分。</figcaption></figure>
+  </div>
+
+  <div class="col stack" style="margin-top:30px">
+  <h2>你會想用嗎</h2>
+  <div class="q"><div class="qt">如果現在就能用，以下功能你會用的程度</div><div class="hint small mute">1 是完全不會，5 是一定會</div></div>
+  <div class="q"><div class="qt small">自動畫架構圖</div><div class="scale" data-name="want_block" data-type="scale" data-required></div><div class="scale-ends"><span>不會</span><span>一定會</span></div></div>
+  <div class="q"><div class="qt small">自動畫可驗證的狀態機圖</div><div class="scale" data-name="want_fsm" data-type="scale" data-required></div><div class="scale-ends"><span>不會</span><span>一定會</span></div></div>
+  <div class="q"><div class="qt small">自動畫時序圖</div><div class="scale" data-name="want_timing" data-type="scale" data-required></div><div class="scale-ends"><span>不會</span><span>一定會</span></div></div>
+  <div class="q"><div class="qt small">用一句話請 AI 助理畫圖、解釋設計</div><div class="scale" data-name="want_agent" data-type="scale" data-required></div><div class="scale-ends"><span>不會</span><span>一定會</span></div></div>
+  <div class="q"><div class="qt">圖的內容可驗證，對你有多重要</div><div class="scale" data-name="value_proof" data-type="scale" data-required></div><div class="scale-ends"><span>不重要</span><span>非常重要</span></div></div>
+  <div class="q"><div class="qt">你會用在哪裡 <span class="hint">可複選</span></div><div class="opts" data-name="use_case" data-type="checkbox" data-required>
+    <label class="opt"><input type="checkbox" name="use_case" value="onboarding"><span>接手專案、讀懂陌生設計</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="teaching"><span>教學或上課講義</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="paper"><span>論文、報告的配圖</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="review"><span>設計審查、code review</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="debug"><span>除錯與驗證</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="docs"><span>寫設計文件</span></label>
+    <label class="opt"><input type="checkbox" name="use_case" value="none"><span>應該不會用</span></label></div></div>
+  <div class="q"><div class="qt">最大的顧慮 <span class="hint">可複選</span></div><div class="opts" data-name="concern" data-type="checkbox" data-required>
+    <label class="opt"><input type="checkbox" name="concern" value="correctness"><span>圖畫錯而我不知道</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="readability"><span>大型設計的圖太亂</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="setup"><span>安裝設定麻煩</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="privacy"><span>程式碼要交給 AI，保密有疑慮</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="scale"><span>大型設計跑太久或跑不動</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="sv_support"><span>SystemVerilog 支援不完整</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="cost"><span>費用</span></label>
+    <label class="opt"><input type="checkbox" name="concern" value="none"><span>沒有特別顧慮</span></label></div></div>
+  <div class="q"><div class="qt">最希望用什麼形式</div><div class="opts" data-name="form" data-type="radio" data-required>
+    <label class="opt"><input type="radio" name="form" value="web"><span>網頁，上傳或貼程式碼</span></label>
+    <label class="opt"><input type="radio" name="form" value="vscode"><span>VS Code 擴充</span></label>
+    <label class="opt"><input type="radio" name="form" value="cli"><span>命令列工具</span></label>
+    <label class="opt"><input type="radio" name="form" value="eda_flow"><span>整合進現有 EDA 流程</span></label>
+    <label class="opt"><input type="radio" name="form" value="local_only"><span>完全離線的本機版</span></label></div></div>
+  <div class="q"><div class="qt">你有多大可能推薦給同學、學生或同事</div><div class="opts" data-name="recommend" data-type="nps" data-required id="nps"></div><div class="scale-ends" style="max-width:none"><span>0 完全不會</span><span>10 一定會</span></div></div>
+  <div class="nav"><button id="back-show">上一步</button><button class="primary" id="go-show">下一步</button><span class="err" id="err-show"></span></div>
+  </div>
+</section>
+
+<!-- 5. feedback and contact -->
+<section id="s-contact" data-name="回饋與聯絡" hidden>
+  <div class="col stack">
+  <h2>最後幾個問題</h2>
+  <div class="q"><label for="wish">最希望它多做到什麼 <span class="hint">選填</span></label><textarea id="wish" maxlength="2000" placeholder="例如：能直接吃 SystemVerilog interface、能把圖輸出成 TikZ"></textarea></div>
+  <div class="q"><label for="other_feedback">其他想法，包括批評 <span class="hint">選填</span></label><textarea id="other_feedback" maxlength="2000"></textarea></div>
+  <div class="panel stack">
+    <div><h3>想跟我們多聊嗎？</h3><p class="mute small" style="margin:0">全部選填。不留 email，你的答案一樣算數。</p></div>
+    <div class="q"><label for="email">email</label><input type="email" id="email" autocomplete="email" maxlength="200" placeholder="name@example.edu"></div>
+    <label class="check"><input type="checkbox" id="c_interview"> <span>願意接受 20 到 30 分鐘的線上訪談</span></label>
+    <label class="check"><input type="checkbox" id="c_beta"> <span>願意試用新版本，並給回饋</span></label>
+    <label class="check"><input type="checkbox" id="c_results"> <span>想收到這份調查的結果</span></label>
+    <p class="err" id="err-contact" style="margin:0"></p>
+  </div>
+  <div class="nav"><button id="back-contact">上一步</button><button class="primary" id="submit">送出</button><span class="mute small" id="submit-state"></span></div>
+  </div>
+</section>
+
+<!-- 6. thanks -->
+<section id="s-done" data-name="完成" hidden>
+  <div class="col">
+  <h1>謝謝你</h1>
+  <p class="lead">答案已經收到。你的回饋會直接影響我們接下來先做哪些事。</p>
+  <p class="mute" id="done-note"></p>
+  <div id="preview-payload" hidden><p class="small mute">預覽模式下送出的內容：</p><pre class="json" id="payload-out"></pre></div>
+  </div>
+</section>
+</main>
+
+<div id="lb"><div class="bar2"><span>點圖切換：整張看 / 原尺寸，可捲動</span><button type="button" id="lb-close">關閉</button></div><img alt=""></div>
+
+<!-- Netlify Forms reads this hidden form at deploy time; every field the page sends must be named here. -->
+<form name="user-study" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>
+  <input name="bot-field"><input name="payload"><input name="role"><input name="email"><input name="interview">
+  <input name="beta"><input name="results">
+  <input name="blind_ours_share"><input name="study_version">
+</form>
+
+<script>
+"use strict";
+// ---------- settings to review before deploying ----------
+const STUDY = {
+  version: "2026-11-f",
+  contact: "電機四 陳宇杰，b12901162@ntu.edu.tw",   // shown on the first page
+  blindCore: { block: 4, timing: 4, fsm: 4 },     // pairs everyone answers
+};
+// ---------------------------------------------------------
+const $ = (s) => document.querySelector(s);
+const isPreview = !/netlify\.app$/.test(location.hostname) && !document.querySelector('meta[name="study-live"]');
+const STORE = "rtl2graph-study-" + STUDY.version;
+let PAIRS = [];
+let S = load() || { step: "s-intro", answers: {}, blind: [], queue: [], extra: [], pos: 0, started: Date.now(), extraDone: false };
+
+function load() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { return null; } }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* private window: no resume */ } }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+const STEPS = ["s-intro", "s-about", "s-blind", "s-more", "s-reveal", "s-rate", "s-show", "s-contact", "s-done"];
+function show(id) {
+  STEPS.forEach((s) => { $("#" + s).hidden = s !== id; });
+  S.step = id; save();
+  const idx = STEPS.indexOf(id);
+  let frac = idx / (STEPS.length - 1);
+  if (id === "s-blind" && S.queue.length) frac = (idx + S.pos / S.queue.length) / (STEPS.length - 1);
+  $("#progress").style.width = Math.min(100, Math.round(frac * 100)) + "%";
+  $("#stepname").textContent = $("#" + id).dataset.name || "";
+  window.scrollTo(0, 0);
+}
+
+// ---------- generic questions ----------
+function buildScales() {
+  document.querySelectorAll('[data-type="scale"]').forEach((el) => {
+    const n = el.dataset.name;
+    el.innerHTML = [1, 2, 3, 4, 5].map((v) => `<label class="opt"><input type="radio" name="${n}" value="${v}"><span>${v}</span></label>`).join("");
+  });
+  const nps = $("#nps");
+  nps.innerHTML = Array.from({ length: 11 }, (_, v) => `<label class="opt"><input type="radio" name="recommend" value="${v}"><span>${v}</span></label>`).join("");
+}
+function readGroup(el) {
+  const n = el.dataset.name;
+  const picked = [...document.querySelectorAll(`input[name="${n}"]:checked`)].map((i) => i.value);
+  return el.dataset.type === "checkbox" ? picked : (picked[0] ?? null);
+}
+function collect(section) {
+  let missing = 0;
+  document.querySelectorAll(`#${section} [data-name]`).forEach((el) => {
+    const v = readGroup(el);
+    S.answers[el.dataset.name] = v;
+    if (el.hasAttribute("data-required") && (v === null || (Array.isArray(v) && !v.length))) missing++;
+  });
+  save();
+  return missing;
+}
+function restore() {
+  Object.entries(S.answers).forEach(([n, v]) => {
+    (Array.isArray(v) ? v : [v]).forEach((x) => { const i = document.querySelector(`input[name="${n}"][value="${x}"]`); if (i) i.checked = true; });
+  });
+  ["wish", "other_feedback", "email"].forEach((k) => { if (S.answers[k]) $("#" + k).value = S.answers[k]; });
+  ["c_interview", "c_beta", "c_results"].forEach((k) => { if (S.answers[k]) $("#" + k).checked = true; });
+}
+
+// ---------- blind test ----------
+function planBlind() {
+  const by = { block: [], timing: [], fsm: [] };
+  shuffle(PAIRS.filter((p) => p.mode === "blind")).forEach((p) => by[p.kind].push(p.id));
+  const core = [], extra = [];
+  Object.entries(STUDY.blindCore).forEach(([k, n]) => { core.push(...by[k].slice(0, n)); extra.push(...by[k].slice(n)); });
+  S.queue = shuffle(core).map((id) => ({ id, oursSide: Math.random() < 0.5 ? "A" : "B" }));
+  S.extra = shuffle(extra).map((id) => ({ id, oursSide: Math.random() < 0.5 ? "A" : "B" }));
+  S.pos = 0; save();
+}
+const QUESTION = {
+  block: "要向剛加入的同學說明這個設計的架構，你會選哪一張？",
+  timing: "兩張畫的是同一段模擬波形。想看懂這段時序在做什麼，你會選哪一張？",
+  fsm: "兩張畫的是同一個狀態機。你覺得哪一張比較能代表電路實際的行為，比較可信？",
+};
+let shownAt = 0;
+function renderPair() {
+  const q = S.queue[S.pos];
+  const p = PAIRS.find((x) => x.id === q.id);
+  const A = q.oursSide === "A" ? p.ours : p.theirs, B = q.oursSide === "A" ? p.theirs : p.ours;
+  $("#b-title").textContent = p.title;
+  $("#b-counter").textContent = `第 ${S.pos + 1} / ${S.queue.length} 題`;
+  $("#b-about").textContent = p.about || "";
+  $("#b-question").textContent = QUESTION[p.kind];
+  $("#b-imgA").src = A; $("#b-imgB").src = B;
+  $("#b-rtl").hidden = !p.rtl; if (p.rtl) $("#b-rtl-link").href = p.rtl;
+  document.querySelectorAll('input[name="b_choice"],input[name="b_conf"]').forEach((i) => { i.checked = false; });
+  $("#b_why").value = ""; $("#b-next").disabled = true; $("#err-blind").textContent = "";
+  $("#b-next").textContent = S.pos + 1 < S.queue.length ? "下一題" : "完成這一段";
+  shownAt = Date.now(); show("s-blind");
+}
+function blindReady() { return document.querySelector('input[name="b_choice"]:checked') && document.querySelector('input[name="b_conf"]:checked'); }
+document.addEventListener("change", (e) => { if (e.target.name === "b_choice" || e.target.name === "b_conf") $("#b-next").disabled = !blindReady(); });
+$("#b-next").onclick = () => {
+  if (!blindReady()) { $("#err-blind").textContent = "請選一張圖並選把握程度。"; return; }
+  const q = S.queue[S.pos], p = PAIRS.find((x) => x.id === q.id);
+  const c = document.querySelector('input[name="b_choice"]:checked').value;
+  S.blind.push({ id: q.id, kind: p.kind, ours_side: q.oursSide, choice: c,
+    picked: c === "same" ? "same" : (c === q.oursSide ? "ours" : "theirs"),
+    conf: +document.querySelector('input[name="b_conf"]:checked').value, why: $("#b_why").value.trim(),
+    ms: Date.now() - shownAt, extra: !!q.extra });
+  S.pos++; save();
+  if (S.pos < S.queue.length) return renderPair();
+  if (!S.extraDone && S.extra.length) { $("#more-n").textContent = S.extra.length; return show("s-more"); }
+  renderReveal();
+};
+$("#more-yes").onclick = () => { S.extraDone = true; S.queue = S.queue.concat(S.extra.map((x) => ({ ...x, extra: true }))); save(); renderPair(); };
+$("#more-no").onclick = () => { S.extraDone = true; save(); renderReveal(); };
+
+function renderReveal() {
+  const n = S.blind.length, ours = S.blind.filter((b) => b.picked === "ours").length, same = S.blind.filter((b) => b.picked === "same").length;
+  $("#rv-summary").textContent = `你比了 ${n} 組，有 ${ours} 組選了 RTL-To-Graph 的圖，${same} 組覺得差不多。`;
+  $("#rv-list").innerHTML = S.blind.map((b) => {
+    const p = PAIRS.find((x) => x.id === b.id);
+    const oursL = b.ours_side, theirsL = oursL === "A" ? "B" : "A";
+    const pickedTxt = b.picked === "same" ? "你選：差不多" : `你選：圖 ${b.choice}，${b.picked === "ours" ? "我們的" : "對方的"}`;
+    let fact = "";
+    if (p.kind === "fsm" && p.facts) {
+      const f = p.facts, parts = [];
+      if (f.extra) parts.push(`多畫了 ${f.extra} 條已證明不可能發生的轉移`);
+      if (f.missed) parts.push(`漏畫了 ${f.missed} 條實際會發生的轉移`);
+      if (f.unreachable_states_drawn) parts.push(`畫出 ${f.unreachable_states_drawn} 個實際到不了的狀態`);
+      fact = parts.length ? `<div class="small mute">對方那張${parts.join("，")}；我們畫的每條轉移都有模擬器重播的軌跡，沒畫的都有證明。</div>` : "";
+      if (p.note) fact += `<div class="small mute">${esc(p.note)}</div>`;
+    }
+    if (p.theirs_note) fact += `<div class="small mute">另一張：${esc(p.theirs_note)}。</div>`;
+    const src = p.license ? `，授權 ${p.license}` : "";
+    return `<div class="rv"><img src="${p.ours}" alt=""><div><div><b>${esc(p.title)}</b></div>
+      <div class="small">${[[oursL, `<span class="tag ours">圖 ${oursL}：RTL-To-Graph</span>`], [theirsL, `<span class="tag">圖 ${theirsL}：${esc(p.theirs_label)}${esc(src)}</span>`]].sort().map((x) => x[1]).join("")}</div>
+      <div class="small">${pickedTxt}</div>${fact}</div></div>`;
+  }).join("");
+  show("s-reveal");
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+// ---------- navigation ----------
+$("#consent").onchange = (e) => { $("#go-start").disabled = !e.target.checked; };
+$("#go-start").onclick = () => { S.answers.consent = true; S.started = S.started || Date.now(); save(); show("s-about"); };
+$("#back-about").onclick = () => show("s-intro");
+$("#go-about").onclick = () => {
+  if (collect("s-about")) { $("#err-about").textContent = "還有題目沒回答。"; return; }
+  $("#err-about").textContent = "";
+  if (!S.queue.length) planBlind();
+  if (S.pos < S.queue.length) renderPair(); else renderReveal();
+};
+$("#go-reveal").onclick = () => renderRate();
+$("#back-rate").onclick = () => renderReveal();
+$("#go-rate").onclick = () => {
+  if (collect("s-rate")) { $("#err-rate").textContent = "每一組都請評一個分數。"; return; }
+  $("#err-rate").textContent = ""; show("s-show");
+};
+$("#back-show").onclick = () => renderRate();
+
+// ---------- rate: labelled, author's figure vs ours ----------
+function renderRate() {
+  const items = PAIRS.filter((p) => p.mode === "rate");
+  $("#rate-list").innerHTML = items.map((p, i) => `<div class="rate">
+    <div class="pair-head"><h3>${esc(p.title)}</h3><span class="counter">${i + 1} / ${items.length}</span></div>
+    <div class="pair">
+      <div class="fig"><div class="lab"><span style="white-space:nowrap">作者的圖</span> <small>${esc(p.theirs_label)}${p.license ? "，授權 " + esc(p.license) : ""}</small></div><div class="im"><img src="${p.theirs}" alt="作者的圖" loading="lazy"></div></div>
+      <div class="fig"><div class="lab"><span style="white-space:nowrap">RTL-To-Graph 自動產生</span> <small>點圖放大</small></div><div class="im"><img src="${p.ours}" alt="自動產生的圖" loading="lazy"></div></div>
+    </div>
+    <div class="q"><div class="qt">沒有作者的圖時，自動產生的這張夠你用嗎？</div>
+      <div class="scale" data-name="rate_${p.id}" data-type="scale" data-required>${[1, 2, 3, 4, 5].map((v) => `<label class="opt"><input type="radio" name="rate_${p.id}" value="${v}"><span>${v}</span></label>`).join("")}</div>
+      <div class="scale-ends"><span>完全不夠</span><span>完全夠用</span></div></div>
+    <div class="q" style="margin-top:10px"><label for="rw_${p.id}">比起作者的圖，最缺什麼 <span class="hint">選填</span></label>
+      <input type="text" id="rw_${p.id}" data-why="rate_why_${p.id}" maxlength="300" placeholder="例如：缺少管線分段、字太小、訊號太多"></div>
+  </div>`).join("");
+  Object.entries(S.answers).forEach(([n, v]) => {
+    if (n.startsWith("rate_why_")) { const el = document.querySelector(`[data-why="${n}"]`); if (el) el.value = v; }
+    else if (n.startsWith("rate_")) { const el = document.querySelector(`input[name="${n}"][value="${v}"]`); if (el) el.checked = true; }
+  });
+  document.querySelectorAll("[data-why]").forEach((el) => el.addEventListener("input", () => { S.answers[el.dataset.why] = el.value.trim(); save(); }));
+  show("s-rate");
+}
+$("#go-show").onclick = () => {
+  if (collect("s-show")) { $("#err-show").textContent = "還有題目沒回答。"; return; }
+  $("#err-show").textContent = ""; show("s-contact");
+};
+$("#back-contact").onclick = () => show("s-show");
+["wish", "other_feedback", "email"].forEach((k) => $("#" + k).addEventListener("input", (e) => { S.answers[k] = e.target.value; save(); }));
+["c_interview", "c_beta", "c_results"].forEach((k) => $("#" + k).addEventListener("change", (e) => { S.answers[k] = e.target.checked; save(); }));
+
+$("#submit").onclick = async () => {
+  const email = $("#email").value.trim();
+  const wantsContact = ["c_interview", "c_beta", "c_results"].some((k) => $("#" + k).checked);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#err-contact").textContent = "email 格式看起來不對。"; return; }
+  if (wantsContact && !email) { $("#err-contact").textContent = "勾選了要我們聯絡你，請留下 email。"; return; }
+  $("#err-contact").textContent = "";
+  const blind = S.blind;
+  const payload = {
+    version: STUDY.version, started: new Date(S.started).toISOString(), submitted: new Date().toISOString(),
+    minutes: Math.round((Date.now() - S.started) / 6000) / 10, answers: { ...S.answers, wish: $("#wish").value.trim(), other_feedback: $("#other_feedback").value.trim() },
+    blind, lang: navigator.language, screen: `${screen.width}x${screen.height}`,
+  };
+  delete payload.answers.email;
+  const decided = blind.filter((b) => b.picked !== "same");
+  const fields = {
+    "form-name": "user-study", "bot-field": "", payload: JSON.stringify(payload), role: S.answers.role || "", email,
+    interview: $("#c_interview").checked ? "yes" : "", beta: $("#c_beta").checked ? "yes" : "", results: $("#c_results").checked ? "yes" : "",
+    blind_ours_share: decided.length ? (decided.filter((b) => b.picked === "ours").length / decided.length).toFixed(2) : "", study_version: STUDY.version,
+  };
+  $("#submit").disabled = true; $("#submit-state").textContent = "送出中…";
+  try {
+    if (isPreview) {
+      $("#payload-out").textContent = JSON.stringify({ ...fields, payload }, null, 2);
+      $("#preview-payload").hidden = false;
+      $("#done-note").textContent = "預覽模式：資料沒有送出。";
+    } else {
+      const r = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      $("#done-note").textContent = email ? "如果你勾選了聯絡項目，我們會用你留的 email 聯絡你。" : "";
+    }
+    S.submitted = true; save(); show("s-done");
+  } catch (e) {
+    $("#submit").disabled = false;
+    $("#submit-state").textContent = "";
+    $("#err-contact").textContent = "送出失敗，請檢查網路後再按一次。答案都還在。";
+  }
+};
+
+// ---------- lightbox: fit to screen, or original size with scrolling ----------
+function closeLb() { $("#lb").classList.remove("on", "full"); document.body.style.overflow = ""; }
+document.addEventListener("click", (e) => {
+  const img = e.target.closest(".fig .im img, .show figure img");
+  if (img && img.src) { $("#lb img").src = img.src; $("#lb").classList.remove("full"); $("#lb").classList.add("on"); document.body.style.overflow = "hidden"; }
+});
+$("#lb").onclick = (e) => {
+  if (e.target.tagName === "IMG") { $("#lb").classList.toggle("full"); return; }
+  if (!e.target.closest(".bar2") || e.target.id === "lb-close") closeLb();
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLb(); });
+
+// ---------- start ----------
+(async function start() {
+  $("#contact").textContent = STUDY.contact;
+  $("#previewnote").hidden = !isPreview;
+  buildScales();
+  try { PAIRS = await (await fetch("pairs.json", { cache: "no-store" })).json(); }
+  catch (e) { document.querySelector("main").insertAdjacentHTML("afterbegin", '<p class="err">題目載入失敗，請重新整理頁面。</p>'); return; }
+  const blk = PAIRS.find((p) => p.id === "b_picosoc"); if (blk) $("#show-block").src = blk.ours;
+  restore();
+  if (S.answers.consent) { $("#consent").checked = true; $("#go-start").disabled = false; }
+  if (S.submitted) return show("s-done");
+  if (S.step === "s-blind" && S.pos < S.queue.length) return renderPair();
+  if (S.step === "s-reveal") return renderReveal();
+  if (S.step === "s-rate") return renderRate();
+  show(STEPS.includes(S.step) ? S.step : "s-intro");
+})();
+</script>
+</body>
+</html>
